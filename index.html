@@ -1,0 +1,397 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { 
+    Home, List, Package, User, ShoppingCart, Truck, ArrowRightLeft, 
+    Bell, AlertTriangle, PlusCircle, Search, Filter, ChefHat, UserCog, 
+    Utensils, ArrowLeft, QrCode, Zap, CheckCircle, Clock, X, Camera, 
+    FileText, History, ThumbsUp, Send, BarChart, Trash2 
+} from 'lucide-react';
+
+// ========================================================================
+// --- Configuration & Constants (การตั้งค่าและค่าคงที่) ---
+// ========================================================================
+
+const API_KEY = ""; // **สำคัญ:** ในโปรเจกต์จริง ควรใช้ Environment Variables
+const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+
+const PAGE_ROUTES = {
+    DASHBOARD: 'dashboard',
+    ORDERS: 'orders',
+    STOCK: 'stock',
+    DELIVERY: 'delivery',
+    TRANSFER: 'transfer',
+    USER: 'user'
+};
+
+// ========================================================================
+// --- Mock Data (ข้อมูลจำลอง) ---
+// ========================================================================
+
+const initialStockDataList = [
+    { id: 1, name: 'หอมหัวใหญ่', unit: 'กก.', quantity: 11, avgUse: 2, last7DaysUse: 14, lowStockThreshold: 10, lastUpdate: '2025-08-02', category: 'ผัก' },
+    { id: 2, name: 'ไข่ไก่', unit: 'ฟอง', quantity: 20, avgUse: 10, last7DaysUse: 70, lowStockThreshold: 24, lastUpdate: '2025-08-02', category: 'ของแห้ง' },
+    { id: 3, name: 'แครอท', unit: 'หัว', quantity: 5, avgUse: 2, last7DaysUse: 14, lowStockThreshold: 10, lastUpdate: '2025-08-02', category: 'ผัก' },
+    { id: 4, name: 'มะเขือเทศ', unit: 'ลูก', quantity: 10, avgUse: 5, last7DaysUse: 35, lowStockThreshold: 15, lastUpdate: '2025-08-02', category: 'ผัก' },
+    { id: 5, name: 'ขนมปัง', unit: 'แถว', quantity: 3, avgUse: 1, last7DaysUse: 7, lowStockThreshold: 5, lastUpdate: '2025-08-02', category: 'ของแห้ง' },
+    { id: 6, name: 'เนื้อสันในวัว', unit: 'กก.', quantity: 12, avgUse: 1.5, last7DaysUse: 10.5, lowStockThreshold: 8, lastUpdate: '2025-08-01', category: 'เนื้อสัตว์' },
+    { id: 7, name: 'กระเทียม', unit: 'กก.', quantity: 15, avgUse: 1, last7DaysUse: 7, lowStockThreshold: 5, lastUpdate: '2025-08-01', category: 'ผัก' },
+    { id: 8, name: 'กุ้งขาว', unit: 'กก.', quantity: 2, avgUse: 1, last7DaysUse: 7, lowStockThreshold: 5, lastUpdate: '2025-08-01', category: 'อาหารทะเล' },
+];
+
+const suppliersData = [
+    { id: 'sup-001', name: 'เขาหลักซีฟู้ด', products: [ { name: 'กุ้งขาว', unit: 'กก.' }, { name: 'ปลาหมึก', unit: 'กก.' }, { name: 'หอยแมลงภู่', unit: 'กก.' }, ]},
+    { id: 'sup-002', name: 'ร้านผลไม้', products: [ { name: 'แตงโม', unit: 'กก.' }, { name: 'แก้วมังกร', unit: 'กก.' }, { name: 'มะม่วง', unit: 'ลูก' }, ]},
+    { id: 'sup-003', name: 'CP Fresh Mart', products: [ { name: 'ไข่ไก่', unit: 'แผง' }, { name: 'นมสด', unit: 'ลิตร' }, { name: 'ขนมปัง', unit: 'แถว' }, ]},
+];
+
+const initialOrderDataList = [
+    { id: 'ORD-001', date: '30 มิ.ย. 2568', supplier: 'เขาหลักซีฟู้ด', status: 'รอดำเนินการ', total: 360, deliveryDate: 'วันอังคาร 1 ก.ค.', items: [{ name: 'กุ้งขาว', qty: 2, unit: 'กก.' }] },
+    { id: 'ORD-002', date: '29 มิ.ย. 2568', supplier: 'ร้านผลไม้', status: 'จัดส่งแล้ว', total: 900, deliveryDate: 'วันจันทร์ 30 มิ.ย.', items: [{ name: 'แตงโม', qty: 30, unit: 'กก.' }, { name: 'แก้วมังกร', qty: 5, unit: 'กก.' }] },
+];
+
+const initialDeliveryDataList = [
+    { id: 'DEL-001', orderId: 'ORD-001', supplier: 'เขาหลักซีฟู้ด', status: 'รอจัดส่ง', scheduled: '1 ก.ค. 2568, 10:00', actual: null, receiver: null, items: [{ name: 'กุ้งขาว', qty: 2, unit: 'กก.' }], slipImage: null, notes: null },
+    { id: 'DEL-002', orderId: 'ORD-002', supplier: 'ร้านผลไม้', status: 'จัดส่งแล้ว', scheduled: '30 มิ.ย. 2568, 14:00', actual: '30 มิ.ย. 2568, 13:45', receiver: 'สมศรี', items: [{ name: 'แตงโม', qty: 30, unit: 'กก.' }, { name: 'แก้วมังกร', qty: 5, unit: 'กก.' }], slipImage: 'https://placehold.co/400x600/eee/ccc?text=ใบส่งของ', notes: null },
+    { id: 'DEL-003', orderId: 'ORD-003', supplier: 'CP Fresh Mart', status: 'ล่าช้า', scheduled: '28 มิ.ย. 2568, 09:00', actual: '28 มิ.ย. 2568, 11:30', receiver: 'สมชาย', items: [{ name: 'ไข่ไก่', qty: 20, unit: 'แผง' }], slipImage: 'https://placehold.co/400x600/eee/ccc?text=ใบส่งของ', notes: 'รถส่งของเสีย' },
+];
+
+const hotels = [
+    { id: 'H01', name: 'โรงแรมเดอะแซนด์' },
+    { id: 'H02', name: 'โรงแรมเดอะลีฟออนแซนด์' },
+    { id: 'H03', name: 'โรงแรมเดอะลีฟโอเชี่ยนไซด์ บายกะตะธานี' },
+];
+
+const initialTransferDataList = [
+    { id: 'TRN-001', from: 'โรงแรมเดอะแซนด์', to: 'โรงแรมเดอะลีฟโอเชี่ยนไซด์ บายกะตะธานี', item: 'กุ้งขาว', qty: 5, unit: 'กก.', reason: 'ของหมดกะทันหัน', requestDate: '1 ส.ค. 2568', expectedDate: '1 ส.ค. 2568', status: 'อนุมัติแล้ว', approver: 'หัวหน้าเชฟสมชาย', },
+    { id: 'TRN-002', from: 'โรงแรมเดอะลีฟออนแซนด์', to: 'โรงแรมเดอะลีฟโอเชี่ยนไซด์ บายกะตะธานี', item: 'เนื้อสันในวัว', qty: 10, unit: 'กก.', reason: 'มีงานเลี้ยงด่วน', requestDate: '2 ส.ค. 2568', expectedDate: '2 ส.ค. 2568', status: 'รออนุมัติ', approver: null, },
+    { id: 'TRN-003', from: 'โรงแรมเดอะแซนด์', to: 'โรงแรมเดอะลีฟโอเชี่ยนไซด์ บายกะตะธานี', item: 'ไข่ไก่', qty: 5, unit: 'แผง', reason: 'สต็อกผิดพลาด', requestDate: '31 ก.ค. 2568', expectedDate: '31 ก.ค. 2568', status: 'ได้รับแล้ว', approver: 'หัวหน้าเชฟสมชาย', }
+];
+
+
+// ========================================================================
+// --- Reusable UI Components (ส่วนประกอบ UI ที่ใช้ซ้ำ) ---
+// ========================================================================
+
+const Modal = ({ isOpen, onClose, title, children, footer }) => {
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4 animate-fade-in">
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-sm flex flex-col max-h-[90vh]">
+                <div className="flex justify-between items-center p-4 border-b">
+                    <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+                        <X size={24} />
+                    </button>
+                </div>
+                <div className="p-4 overflow-y-auto space-y-4">
+                    {children}
+                </div>
+                {footer && (
+                    <div className="p-4 bg-gray-50 border-t">
+                        {footer}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+const InfoCard = ({ title, count, icon, color, onClick }) => (
+    <div onClick={onClick} className={`bg-white p-4 rounded-lg shadow-md border-l-4 ${color} cursor-pointer hover:shadow-lg transition-shadow`}>
+        <div className="flex items-center justify-between">
+            <div>
+                <p className="text-sm text-gray-500">{title}</p>
+                <p className="text-2xl font-bold">{count}</p>
+            </div>
+            <div className="text-gray-400">{icon}</div>
+        </div>
+    </div>
+);
+
+const StatusBadge = ({ status }) => {
+    const statusStyles = {
+        'รอดำเนินการ': 'bg-yellow-100 text-yellow-800', 'รอจัดส่ง': 'bg-blue-100 text-blue-800',
+        'จัดส่งแล้ว': 'bg-green-100 text-green-800', 'ได้รับแล้ว': 'bg-green-100 text-green-800',
+        'ล่าช้า': 'bg-red-100 text-red-800', 'รออนุมัติ': 'bg-orange-100 text-orange-800',
+        'อนุมัติแล้ว': 'bg-teal-100 text-teal-800',
+    };
+    return (<span className={`px-2 py-1 text-xs font-medium rounded-full ${statusStyles[status] || 'bg-gray-100 text-gray-800'}`}>{status}</span>);
+};
+
+
+// ========================================================================
+// --- Page Components (ส่วนประกอบของแต่ละหน้า) ---
+// ========================================================================
+
+// ----- Dashboard Page -----
+function Dashboard({ setActivePage, stockData, deliveryData }) {
+    const lowStockItems = useMemo(() => stockData.filter(item => item.quantity < item.lowStockThreshold), [stockData]);
+    const lateDeliveries = useMemo(() => deliveryData.filter(item => item.status === 'ล่าช้า'), [deliveryData]);
+
+    const menuItems = [
+        { id: 'orders', label: 'Order Management', icon: <ShoppingCart className="w-8 h-8"/> },
+        { id: 'stock', label: 'Stock Tracking', icon: <Package className="w-8 h-8"/> },
+        { id: 'delivery', label: 'Delivery Tracking', icon: <Truck className="w-8 h-8"/> },
+        { id: 'transfer', label: 'Transfer Request', icon: <ArrowRightLeft className="w-8 h-8"/> },
+    ];
+
+    return (
+        <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-4">{menuItems.map(item => (<button key={item.id} onClick={() => setActivePage(item.id)} className="bg-gray-100 p-4 rounded-lg shadow flex flex-col items-center justify-center space-y-2 hover:bg-gray-200 transition-colors"><div className="text-blue-600">{item.icon}</div><span className="text-sm font-semibold text-gray-700">{item.label}</span></button>))}</div>
+            <div className="space-y-4">
+                <InfoCard title="ของใกล้หมดสต็อก" count={lowStockItems.length} icon={<AlertTriangle size={24} />} color="border-red-500" onClick={() => setActivePage('stock')}/>
+                <InfoCard title="การจัดส่งล่าช้า" count={lateDeliveries.length} icon={<Clock size={24} />} color="border-orange-500" onClick={() => setActivePage('delivery')}/>
+            </div>
+        </div>
+    );
+}
+
+// ----- Order Management Page -----
+function OrderManagement({ orders, onAddNewOrder }) {
+    const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+
+    const handleCreateOrder = (newOrderData) => {
+        const newOrder = {
+            id: `ORD-${String(Date.now()).slice(-4)}`,
+            date: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }),
+            status: 'รอดำเนินการ',
+            total: newOrderData.items.reduce((sum, item) => sum + (item.price || 0) * item.qty, 0), // สมมติว่ามีราคา
+            deliveryDate: 'รอระบุ',
+            ...newOrderData
+        };
+        onAddNewOrder(newOrder);
+        setCreateModalOpen(false);
+    };
+
+    return (
+        <div>
+            <div className="flex justify-between items-center mb-4">
+                <h2 className="text-lg font-semibold">รายการสั่งซื้อทั้งหมด</h2>
+                <button onClick={() => setCreateModalOpen(true)} className="bg-blue-600 text-white px-3 py-2 rounded-lg flex items-center space-x-2 hover:bg-blue-700"><PlusCircle size={20} /><span>สร้าง Order</span></button>
+            </div>
+            <div className="space-y-3">{orders.map(order => (<div key={order.id} className="bg-white p-3 rounded-lg shadow-sm border"><div className="flex justify-between items-start"><div><p className="font-semibold">{order.id} - {order.supplier}</p><p className="text-sm text-gray-500">วันที่: {order.date}</p></div><StatusBadge status={order.status} /></div><div className="mt-2 text-sm"><p>กำหนดส่ง: {order.deliveryDate}</p><p>ยอดรวม: {order.total.toLocaleString()} บาท</p></div></div>))}</div>
+            <CreateOrderModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSubmit={handleCreateOrder} />
+        </div>
+    );
+}
+
+// ----- Stock Tracking Page -----
+function StockTracking({ currentStock, onUpdateStock }) {
+    const lowStockItems = useMemo(() => currentStock.filter(item => item.quantity < item.lowStockThreshold), [currentStock]);
+    const normalStockItems = useMemo(() => currentStock.filter(item => item.quantity >= item.lowStockThreshold), [currentStock]);
+
+    return (
+        <div>
+            <div className="mb-4"><h3 className="text-md font-semibold text-red-600 mb-2">ของใกล้หมด ({lowStockItems.length})</h3><div className="space-y-2">{lowStockItems.map(item => (<div key={item.id} className="bg-red-50 p-3 rounded-lg flex justify-between items-center"><div><p className="font-semibold">{item.name}</p><p className="text-sm text-red-700">เหลือ {item.quantity} {item.unit} (ขั้นต่ำ {item.lowStockThreshold})</p></div><button className="text-blue-600 font-semibold">สั่งเพิ่ม</button></div>))}</div></div>
+            <div className="mb-4"><h3 className="text-md font-semibold text-gray-700 mb-2">สต็อกปกติ ({normalStockItems.length})</h3><div className="space-y-2">{normalStockItems.map(item => (<div key={item.id} className="bg-white p-3 rounded-lg shadow-sm border flex justify-between items-center"><div><p className="font-semibold">{item.name}</p><p className="text-sm text-gray-500">เหลือ {item.quantity} {item.unit}</p></div></div>))}</div></div>
+        </div>
+    );
+}
+
+// ----- Delivery Tracking Page -----
+function DeliveryTracking({ deliveries, onUpdateDelivery }) {
+    return (
+        <div>
+            <div className="flex justify-between items-center mb-4"><h2 className="text-lg font-semibold">ติดตามการจัดส่ง</h2></div>
+            <div className="space-y-3">{deliveries.map(delivery => (<div key={delivery.id} className="bg-white p-3 rounded-lg shadow-sm border"><div className="flex justify-between items-start"><div><p className="font-semibold">{delivery.orderId} - {delivery.supplier}</p><p className="text-sm text-gray-500">กำหนด: {delivery.scheduled}</p></div><StatusBadge status={delivery.status} /></div>{delivery.status === 'ล่าช้า' && <p className="text-xs text-red-600 mt-1">หมายเหตุ: {delivery.notes}</p>}</div>))}</div>
+        </div>
+    );
+}
+
+// ----- Transfer Request Page -----
+function TransferRequest({ transfers, onAddNewTransfer }) {
+    const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+
+    const handleCreateTransfer = (newTransferData) => {
+        const newTransfer = {
+            id: `TRN-${String(Date.now()).slice(-4)}`,
+            requestDate: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }),
+            expectedDate: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }),
+            status: 'รออนุมัติ',
+            approver: null,
+            ...newTransferData
+        };
+        onAddNewTransfer(newTransfer);
+        setCreateModalOpen(false);
+    };
+
+    return (
+        <div>
+            <div className="flex justify-between items-center mb-4">
+                <h2 className="text-lg font-semibold">รายการโอนของ</h2>
+                <button onClick={() => setCreateModalOpen(true)} className="bg-blue-600 text-white px-3 py-2 rounded-lg flex items-center space-x-2 hover:bg-blue-700"><PlusCircle size={20} /><span>สร้างใบโอน</span></button>
+            </div>
+            <div className="space-y-3">{transfers.map(transfer => (<div key={transfer.id} className="bg-white p-3 rounded-lg shadow-sm border"><div className="flex justify-between items-start"><div><p className="font-semibold">{transfer.item} ({transfer.qty} {transfer.unit})</p><p className="text-sm text-gray-500">จาก: {transfer.from}</p><p className="text-sm text-gray-500">ไป: {transfer.to}</p></div><StatusBadge status={transfer.status} /></div></div>))}</div>
+            <CreateTransferModal isOpen={isCreateModalOpen} onClose={() => setCreateModalOpen(false)} onSubmit={handleCreateTransfer} />
+        </div>
+    );
+}
+
+// ----- Create Order Modal -----
+function CreateOrderModal({ isOpen, onClose, onSubmit }) {
+    const [supplierId, setSupplierId] = useState('');
+    const [items, setItems] = useState([]);
+    const [currentItem, setCurrentItem] = useState({ name: '', unit: '', qty: 1 });
+
+    const selectedSupplier = suppliersData.find(s => s.id === supplierId);
+
+    const handleAddItem = () => {
+        if (currentItem.name && currentItem.qty > 0) {
+            setItems([...items, { ...currentItem, id: Date.now() }]);
+            setCurrentItem({ name: '', unit: '', qty: 1 });
+        }
+    };
+
+    const handleRemoveItem = (itemId) => {
+        setItems(items.filter(item => item.id !== itemId));
+    };
+
+    const handleSubmit = () => {
+        if (supplierId && items.length > 0) {
+            onSubmit({ supplier: selectedSupplier.name, items });
+            // Reset state
+            setSupplierId('');
+            setItems([]);
+        }
+    };
+    
+    const handleProductSelect = (productName) => {
+        const product = selectedSupplier.products.find(p => p.name === productName);
+        if (product) {
+            setCurrentItem({ ...currentItem, name: product.name, unit: product.unit });
+        }
+    };
+
+    return (
+        <Modal isOpen={isOpen} onClose={onClose} title="สร้างใบสั่งซื้อ (Purchase Order)" footer={<button onClick={handleSubmit} className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400" disabled={!supplierId || items.length === 0}>ยืนยันการสร้าง Order</button>}>
+            <div className="space-y-2">
+                <label className="block text-sm font-medium text-gray-700">เลือก Supplier</label>
+                <select value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setItems([]); }} className="w-full p-2 border border-gray-300 rounded-md">
+                    <option value="">-- กรุณาเลือก --</option>
+                    {suppliersData.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+            </div>
+            {supplierId && (
+                <div className="p-4 bg-gray-50 rounded-lg space-y-3">
+                    <h4 className="font-semibold">เพิ่มรายการสินค้า</h4>
+                    <div className="grid grid-cols-3 gap-2 items-end">
+                        <div className="col-span-2">
+                            <label className="text-xs">สินค้า</label>
+                            <select value={currentItem.name} onChange={(e) => handleProductSelect(e.target.value)} className="w-full p-2 border border-gray-300 rounded-md text-sm">
+                                <option value="">-- เลือกสินค้า --</option>
+                                {selectedSupplier.products.map(p => <option key={p.name} value={p.name}>{p.name} ({p.unit})</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="text-xs">จำนวน</label>
+                            <input type="number" value={currentItem.qty} onChange={(e) => setCurrentItem({...currentItem, qty: parseInt(e.target.value)})} min="1" className="w-full p-2 border border-gray-300 rounded-md text-sm"/>
+                        </div>
+                    </div>
+                    <button onClick={handleAddItem} className="w-full bg-gray-200 text-gray-800 py-2 rounded-md hover:bg-gray-300 text-sm">เพิ่มรายการ</button>
+                </div>
+            )}
+            <div>
+                <h4 className="font-semibold mb-2">รายการที่จะสั่ง ({items.length})</h4>
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                    {items.map(item => (<div key={item.id} className="flex justify-between items-center bg-white p-2 border rounded-md"><p>{item.name} - {item.qty} {item.unit}</p><button onClick={() => handleRemoveItem(item.id)}><Trash2 className="w-4 h-4 text-red-500"/></button></div>))}
+                    {items.length === 0 && <p className="text-sm text-gray-400 text-center">ยังไม่มีรายการ</p>}
+                </div>
+            </div>
+        </Modal>
+    );
+}
+
+// ----- Create Transfer Modal -----
+function CreateTransferModal({ isOpen, onClose, onSubmit }) {
+    const [fromHotel, setFromHotel] = useState('');
+    const [toHotel, setToHotel] = useState('');
+    const [item, setItem] = useState('');
+    const [qty, setQty] = useState(1);
+    const [unit, setUnit] = useState('');
+    const [reason, setReason] = useState('');
+
+    const handleItemChange = (itemName) => {
+        const selected = initialStockDataList.find(s => s.name === itemName);
+        setItem(itemName);
+        setUnit(selected ? selected.unit : '');
+    };
+
+    const handleSubmit = () => {
+        if (fromHotel && toHotel && item && qty > 0 && reason && fromHotel !== toHotel) {
+            onSubmit({ from: fromHotel, to: toHotel, item, qty, unit, reason });
+            // Reset form
+            setFromHotel(''); setToHotel(''); setItem(''); setQty(1); setUnit(''); setReason('');
+        }
+    };
+
+    return (
+        <Modal isOpen={isOpen} onClose={onClose} title="สร้างใบโอนสินค้าระหว่างสาขา" footer={<button onClick={handleSubmit} className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400" disabled={!fromHotel || !toHotel || !item || !reason || fromHotel === toHotel}>ยืนยันการสร้างใบโอน</button>}>
+            <div className="space-y-2"><label className="block text-sm font-medium">จากสาขา</label><select value={fromHotel} onChange={e => setFromHotel(e.target.value)} className="w-full p-2 border border-gray-300 rounded-md"><option value="">-- เลือกสาขาต้นทาง --</option>{hotels.map(h => <option key={h.id} value={h.name}>{h.name}</option>)}</select></div>
+            <div className="space-y-2"><label className="block text-sm font-medium">ไปสาขา</label><select value={toHotel} onChange={e => setToHotel(e.target.value)} className="w-full p-2 border border-gray-300 rounded-md"><option value="">-- เลือกสาขาปลายทาง --</option>{hotels.map(h => <option key={h.id} value={h.name}>{h.name}</option>)}</select></div>
+            <div className="space-y-2"><label className="block text-sm font-medium">รายการ</label><select value={item} onChange={e => handleItemChange(e.target.value)} className="w-full p-2 border border-gray-300 rounded-md"><option value="">-- เลือกของในสต็อก --</option>{initialStockDataList.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}</select></div>
+            <div className="space-y-2"><label className="block text-sm font-medium">จำนวน ({unit})</label><input type="number" value={qty} onChange={e => setQty(parseInt(e.target.value))} min="1" className="w-full p-2 border border-gray-300 rounded-md"/></div>
+            <div className="space-y-2"><label className="block text-sm font-medium">เหตุผล</label><textarea value={reason} onChange={e => setReason(e.target.value)} rows="2" className="w-full p-2 border border-gray-300 rounded-md"></textarea></div>
+        </Modal>
+    );
+}
+
+// ========================================================================
+// --- Main App Structure (โครงสร้างหลักของแอป) ---
+// ========================================================================
+
+function Header({ activePage, setActivePage }) {
+    const pageTitles = { 'dashboard': 'SMART KITCHEN', 'orders': 'Manage Orders', 'stock': 'Stock Tracking', 'delivery': 'Delivery Tracking', 'transfer': 'Transfer Request', };
+    const isSubPage = activePage !== 'dashboard';
+    return (
+        <header className="bg-blue-600 text-white p-4 flex items-center relative shadow-md">
+            {isSubPage && (<button onClick={() => setActivePage('dashboard')} className="absolute left-4"><ArrowLeft className="w-6 h-6" /></button>)}
+            <div className="flex-1 text-center"><h1 className="text-xl font-bold">{pageTitles[activePage]}</h1>{activePage === 'dashboard' && <p className="text-xs text-blue-200">ระบบติดตามการสั่งซื้อ</p>}</div>
+            <div className="w-6 h-6 absolute right-4"></div>
+        </header>
+    );
+}
+
+function BottomNavBar({ activePage, setActivePage }) {
+    const navItems = [{ id: 'dashboard', icon: <Home /> }, { id: 'orders', icon: <List /> }, { id: 'stock', icon: <Package /> }, { id: 'user', icon: <User /> },];
+    return (<nav className="bg-white border-t border-gray-200 flex justify-around p-2 shadow-inner">{navItems.map(item => (<button key={item.id} onClick={() => setActivePage(item.id)} className={`flex flex-col items-center w-16 transition-colors duration-200 ${activePage === item.id ? 'text-blue-600' : 'text-gray-400'}`}>{React.cloneElement(item.icon, { className: 'w-7 h-7' })}</button>))}</nav>);
+}
+
+export default function App() {
+    // --- State Management ---
+    const [activePage, setActivePage] = useState('dashboard');
+    const [stockData, setStockData] = useState(initialStockDataList);
+    const [orderData, setOrderData] = useState(initialOrderDataList);
+    const [deliveryData, setDeliveryData] = useState(initialDeliveryDataList);
+    const [transferData, setTransferData] = useState(initialTransferDataList);
+
+    // --- Data Handlers ---
+    const handleUpdateStock = (updatedStock) => setStockData(updatedStock);
+    const handleAddNewOrder = (newOrder) => setOrderData(prevOrders => [newOrder, ...prevOrders]);
+    const handleUpdateDelivery = (updatedDelivery) => setDeliveryData(prev => prev.map(d => d.id === updatedDelivery.id ? updatedDelivery : d));
+    const handleUpdateTransfer = (updatedTransfer) => setTransferData(prev => [updatedTransfer, ...prev]);
+    const handleAddNewTransfer = (newTransfer) => setTransferData(prev => [newTransfer, ...prev]);
+
+    // --- Page Renderer ---
+    const renderPage = () => {
+        switch (activePage) {
+            case 'dashboard': return <Dashboard setActivePage={setActivePage} stockData={stockData} deliveryData={deliveryData} />;
+            case 'orders': return <OrderManagement orders={orderData} onAddNewOrder={handleAddNewOrder} />;
+            case 'stock': return <StockTracking currentStock={stockData} onUpdateStock={handleUpdateStock} />;
+            case 'delivery': return <DeliveryTracking deliveries={deliveryData} onUpdateDelivery={handleUpdateDelivery} />;
+            case 'transfer': return <TransferRequest transfers={transferData} onAddNewTransfer={handleAddNewTransfer} />;
+            default: return <Dashboard setActivePage={setActivePage} stockData={stockData} deliveryData={deliveryData} />;
+        }
+    };
+
+    return (
+        <div className="w-full min-h-screen bg-gray-50 flex justify-center">
+            <div className="w-full max-w-sm h-screen bg-white shadow-2xl flex flex-col">
+                <Header activePage={activePage} setActivePage={setActivePage} />
+                <main className="flex-1 overflow-y-auto p-4 bg-white">
+                    {renderPage()}
+                </main>
+                <BottomNavBar activePage={activePage} setActivePage={setActivePage} />
+            </div>
+        </div>
+    );
+}
